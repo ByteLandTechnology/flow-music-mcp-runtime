@@ -1,13 +1,15 @@
-# Checks the browser runtime and releases each new package version.
+# Checks the browser runtime and releases new package versions with release-please.
 #
-# A pull request must increase COMPAT_VERSION when the package changes.
-# A push to main with a new COMPAT_VERSION makes the release vX.Y.Z with
-# runtime.js and manifest.json. When the RUNTIME_SIGNING_KEY secret exists,
-# the job signs the manifest, checks the signature with publicKeys in
-# runtime.config.json, and publishes the release as the latest release.
-# Without the secret, the release stays a draft. Then sign it on a local
-# computer with `npm run sign-release -- vX.Y.Z`, or add the secret and
-# run this workflow again on main.
+# release-please reads the Conventional Commits on main. For feat, fix, perf,
+# revert, and deps commits, it keeps a release pull request open. That pull
+# request changes COMPAT_VERSION, package.json, and CHANGELOG.md. When the
+# release pull request is merged, release-please makes the tag vX.Y.Z and a
+# draft release. Then `npm run release` uploads runtime.js and manifest.json,
+# signs the manifest with the RUNTIME_SIGNING_KEY secret, checks the
+# signature with publicKeys in runtime.config.json, and publishes the release.
+#
+# A pull request check makes sure that a change to the package has a commit
+# type that makes a release, and that COMPAT_VERSION is not changed by hand.
 
 name: CI
 
@@ -49,11 +51,12 @@ jobs:
       - name: Build package
         run: npm run build
 
-      - name: Check the package version
-        if: github.event_name == 'pull_request'
+      - name: Check the commits for release-please
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--')
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: npm run check-version -- "$BASE_SHA"
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npm run check-changes -- "$BASE_SHA" "$HEAD_SHA"
 
       - name: Keep the unsigned package
         uses: actions/upload-artifact@v4
@@ -103,26 +106,37 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
     concurrency:
       group: release
       cancel-in-progress: false
     steps:
+      - name: Run release-please
+        id: release-please
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
       - name: Checkout
+        if: steps.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
       - name: Install Node.js
+        if: steps.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
         uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install packages
-        run: npm ci
-
-      - name: Release, sign, and publish
+      - name: Upload, sign, and publish
+        if: steps.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           RUNTIME_SIGNING_KEY: ${{ secrets.RUNTIME_SIGNING_KEY }}
-        run: npm run release
+        run: |
+          npm ci
+          npm run release
