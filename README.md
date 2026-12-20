@@ -15,7 +15,7 @@ Signed browser runtime packages for [`flow-music-mcp`](https://github.com/ByteLa
 3. It keeps the package in `<home>/compat/` and activates it when no runtime call and no download runs. Then it injects the new runtime into the open page.
 4. If a check fails, `flow-music-mcp` continues with the runtime that it has.
 
-To stop the updates, start `flow-music-mcp` with `--no-compat-update` or set `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE=1`. Then `flow-music-mcp` uses only its built-in runtime. While this repository is private, set `FLOW_MUSIC_MCP_COMPAT_TOKEN` to a GitHub token that can read it.
+To stop the updates, start `flow-music-mcp` with `--no-compat-update` or set `FLOW_MUSIC_MCP_NO_COMPAT_UPDATE=1`. Then `flow-music-mcp` uses only its built-in runtime.
 
 ## Release files
 
@@ -35,7 +35,13 @@ To stop the updates, start `flow-music-mcp` with `--no-compat-update` or set `FL
 | `npm run sign -- --key PATH` | Signs `dist/manifest.json`. |
 | `npm run verify -- --public-key BASE64 [DIR]` | Checks a signed package. |
 | `npm run sign-release -- vX.Y.Z [--key PATH]` | Builds the tag, compares the build with the draft release, signs, and publishes the release. |
+| `npm run release -- [--dry-run]` | Makes or checks the release of the current version, and signs and publishes it when `RUNTIME_SIGNING_KEY` is set. The CI workflow runs it on `main`. |
+| `npm run check-version -- BASE_COMMIT` | Fails when the package changed since `BASE_COMMIT` but `COMPAT_VERSION` did not increase. |
 | `npm run sync-host -- PATH` | Copies `ts/` into a `flow-music-mcp` work tree and checks the interface version. |
+
+## Automatic release
+
+Each push to `main` runs the CI workflow. When `COMPAT_VERSION` is new, the workflow makes the release `vX.Y.Z`. When the repository has the `RUNTIME_SIGNING_KEY` secret, the workflow signs the manifest, checks the signature with `publicKeys` in `runtime.config.json`, and publishes the release as the latest release. Thus a merged pull request that increases `COMPAT_VERSION` gets to the users without a manual step.
 
 Refer to `AGENTS.md` for the release rules.
 
