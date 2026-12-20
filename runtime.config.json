@@ -2,5 +2,6 @@
   "package": "flow-music-mcp-runtime",
   "entry": "ts/index.ts",
   "versionFile": "ts/compat_version.ts",
-  "verifiedBuilds": false
+  "verifiedBuilds": false,
+  "publicKeys": []
 }

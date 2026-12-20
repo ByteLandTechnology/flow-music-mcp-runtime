@@ -17,24 +17,25 @@ These rules apply to all persons and agents that change this repository.
 
 - Keep all browser TypeScript modules flat in `ts/` with no subdirectories. The rules of the `flow-music-mcp` `AGENTS.md` for `ts/` apply here too: license header, 800 code lines for each file, LF line endings, and documentation comments.
 - Keep the release tools in `scripts/`. They use only Node.js built-in modules.
-- `runtime.config.json` gives the package name, the entry module, and the version file.
+- `runtime.config.json` gives the package name, the entry module, the version file, and `publicKeys` (the Base64 Ed25519 public keys that the release scripts accept).
 
 ## Versions
 
 - `ts/compat_version.ts` holds `COMPAT_VERSION` (`MAJOR.MINOR.PATCH`) and `COMPAT_API` (`MAJOR.MINOR`).
-- Increase `COMPAT_VERSION` in each pull request that changes `ts/`. A push to `main` with a new version drafts the release `vX.Y.Z`. `flow-music-mcp` uses a package only when its version is higher than the active version.
+- Increase `COMPAT_VERSION` in each pull request that changes the package (`runtime.js` or the manifest). The CI check `npm run check-version` fails if you do not. A push to `main` with a new version makes the release `vX.Y.Z`. `flow-music-mcp` uses a package only when its version is higher than the active version.
 - Increase the minor part of `COMPAT_API` when you add a method to `window.__flowMusicMcp`. Increase the major part when a method, its arguments, or its results change. A package with a different major part does not load in a `flow-music-mcp` binary.
 - To withdraw a bad package, release a higher version with the previous code. Do not delete a published release.
 
 ## Signing and release
 
 - Do not put a private key in this repository, in a workflow log, or in a release. `.gitignore` excludes `*.pem` and `*.key`.
-- Make the key one time on the signing computer with `npm run keygen`. Put the printed public key into `PUBLIC_KEYS` in `src/compat.rs` of `flow-music-mcp`.
-- Sign a draft release on the signing computer:
+- Make the key one time on the signing computer with `npm run keygen`. Put the printed public key into `publicKeys` in `runtime.config.json` and into `PUBLIC_KEYS` in `src/compat.rs` of `flow-music-mcp`.
+- Automatic release: put the full PEM text of the private key into the repository secret `RUNTIME_SIGNING_KEY`, for example with `gh secret set RUNTIME_SIGNING_KEY < ~/.flow-runtime/signing-key.pem`. Then the CI workflow on `main` signs and publishes each new version (`npm run release`). It does not publish when the signature does not agree with `publicKeys`. A person with write access to the repository or to its workflows can then sign a package, so keep the write access small.
+- If the secret does not exist, the release stays a draft. To publish it, add the secret and run the CI workflow again on `main`, or sign it on the signing computer:
   1. `git fetch --tags && git checkout vX.Y.Z && npm ci`
   2. `npm run sign-release -- vX.Y.Z`
 - `sign-release` builds the package on the signing computer and signs only when the release files are equal to that build.
-- If the repository has the `COMPAT_SIGNING_KEY` secret, the CI workflow signs and publishes the release. This makes the release faster, but a person with access to the repository or to CI can then sign a package.
+- A release becomes the latest release only when no published release has a higher version.
 
 ## Checks
 

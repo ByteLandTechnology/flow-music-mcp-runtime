@@ -11,6 +11,8 @@
     "sign": "node scripts/sign.mjs",
     "verify": "node scripts/verify.mjs",
     "sign-release": "node scripts/sign-release.mjs",
+    "release": "node scripts/release.mjs",
+    "check-version": "node scripts/check-version.mjs",
     "sync-host": "node scripts/sync-host.mjs"
   },
   "devDependencies": {

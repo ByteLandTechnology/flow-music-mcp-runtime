@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 // Signs dist/manifest.json. Usage: node scripts/sign.mjs [--key PATH] [DIR]
-// Without --key, the script reads the PEM key from the COMPAT_SIGNING_KEY environment variable.
+// Without --key, the script reads the PEM key from the RUNTIME_SIGNING_KEY environment variable.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

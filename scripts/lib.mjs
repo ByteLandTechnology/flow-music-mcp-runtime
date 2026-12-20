@@ -99,6 +99,34 @@ export function bundle(config, outfile) {
   return readFileSync(outfile);
 }
 
+/** Compares two `MAJOR.MINOR.PATCH` versions. Returns a negative number, zero, or a positive number. */
+export function compareVersions(a, b) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+/**
+ * Compares two packages in the directories `a` and `b`. Returns a list of the differences.
+ * The source commit and the work tree state are not part of the comparison.
+ */
+export function packageDifferences(a, b) {
+  const differences = [];
+  if (!readFileSync(join(a, FILES.runtime)).equals(readFileSync(join(b, FILES.runtime)))) {
+    differences.push(FILES.runtime);
+  }
+  const ma = JSON.parse(readFileSync(join(a, FILES.manifest), "utf8"));
+  const mb = JSON.parse(readFileSync(join(b, FILES.manifest), "utf8"));
+  for (const field of new Set([...Object.keys(ma), ...Object.keys(mb)])) {
+    if (field === "source_commit" || field === "source_dirty") continue;
+    if (JSON.stringify(ma[field]) !== JSON.stringify(mb[field])) differences.push(`manifest field ${field}`);
+  }
+  return differences;
+}
+
 /** Returns the lower-case hexadecimal SHA-256 digest of `bytes`. */
 export function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -128,10 +156,13 @@ export function rawPublicKey(key) {
   return Buffer.from(jwk.x, "base64url").toString("base64");
 }
 
-/** Reads a PEM private key from the `--key` path or from the `COMPAT_SIGNING_KEY` environment variable. */
+/** Name of the environment variable (and of the CI secret) that holds the PEM signing key. */
+export const SIGNING_KEY_ENV = "RUNTIME_SIGNING_KEY";
+
+/** Reads a PEM private key from the `--key` path or from the `RUNTIME_SIGNING_KEY` environment variable. */
 export function loadPrivateKey(path) {
-  const pem = path ? readFileSync(path, "utf8") : process.env.COMPAT_SIGNING_KEY;
-  if (!pem) throw new Error("give --key PATH or set COMPAT_SIGNING_KEY");
+  const pem = path ? readFileSync(path, "utf8") : process.env[SIGNING_KEY_ENV];
+  if (!pem) throw new Error(`give --key PATH or set ${SIGNING_KEY_ENV}`);
   const key = createPrivateKey(pem);
   if (key.asymmetricKeyType !== "ed25519") throw new Error("the signing key is not an Ed25519 key");
   return key;

@@ -9,10 +9,11 @@
 // equal to the local build. Thus the signature does not depend on the CI build.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIST, FILES, ROOT, gitCommit, gitDirty, loadPrivateKey, rawPublicKey, signBytes } from "./lib.mjs";
+import { downloadAssets, listReleases, repository, signAndPublish } from "./github.mjs";
+import { DIST, FILES, ROOT, gitCommit, gitDirty, loadPrivateKey, readConfig } from "./lib.mjs";
 
 const args = process.argv.slice(2);
 const tag = args[0];
@@ -28,16 +29,18 @@ const tagCommit = run("git", ["rev-parse", `${tag}^{commit}`]);
 if (gitDirty()) throw new Error("the work tree has changes; commit or stash them first");
 if (gitCommit() !== tagCommit) throw new Error(`HEAD is not ${tag}; run \`git checkout ${tag}\` first`);
 
+const key = loadPrivateKey(keyAt >= 0 ? args[keyAt + 1] : undefined);
 execFileSync("node", [join(ROOT, "scripts", "build.mjs")], { cwd: ROOT, stdio: "inherit" });
+const repo = repository();
+const releases = listReleases(repo);
+const release = releases.find((item) => item.tag_name === tag);
+if (!release) throw new Error(`release ${tag} does not exist`);
+if (!release.draft) throw new Error(`release ${tag} is published; the script signs only a draft release`);
 const remote = mkdtempSync(join(tmpdir(), "runtime-release-"));
-run("gh", ["release", "download", tag, "--pattern", FILES.manifest, "--pattern", FILES.runtime, "--dir", remote]);
+downloadAssets(repo, release, [FILES.manifest, FILES.runtime], remote);
 for (const name of [FILES.manifest, FILES.runtime]) {
   if (!readFileSync(join(remote, name)).equals(readFileSync(join(DIST, name)))) {
     throw new Error(`${name} of release ${tag} is not equal to the local build; do not sign`);
   }
 }
-const key = loadPrivateKey(keyAt >= 0 ? args[keyAt + 1] : undefined);
-writeFileSync(join(DIST, FILES.signature), signBytes(readFileSync(join(DIST, FILES.manifest)), key));
-run("gh", ["release", "upload", tag, join(DIST, FILES.signature), "--clobber"]);
-run("gh", ["release", "edit", tag, "--draft=false", "--latest"]);
-console.log(`Signed and published ${tag} with public key ${rawPublicKey(key)}`);
+signAndPublish({ repo, release, releases, dir: remote, key, config: readConfig(), dryRun: false });
