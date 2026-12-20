@@ -3,5 +3,7 @@
   "entry": "ts/index.ts",
   "versionFile": "ts/compat_version.ts",
   "verifiedBuilds": false,
-  "publicKeys": []
+  "publicKeys": [
+    "eF34XCTuIjTfWCFG9GcUp1JUBoBYtcM49kXLctHzmBw="
+  ]
 }
