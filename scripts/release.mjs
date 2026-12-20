@@ -1,15 +1,18 @@
 // Copyright 2026 ByteLand Technology Limited
 // SPDX-License-Identifier: MIT
 
-// Releases the package of the work tree as vX.Y.Z. The CI workflow runs this script on main.
+// Uploads, signs, and publishes the release vX.Y.Z of the package of the work tree.
+// The CI workflow runs this script on main after release-please made the draft release.
 // Usage: node scripts/release.mjs [--dry-run]
 //
 // 1. Builds the package.
-// 2. If no release vX.Y.Z exists, makes the tag at HEAD and a draft release with runtime.js and manifest.json.
-//    If the release exists, its files must be equal to the build. If they are not equal, the script stops,
-//    because a change to the package must increase COMPAT_VERSION.
-// 3. If the release is a draft and RUNTIME_SIGNING_KEY is set, signs the release manifest, checks the
-//    signature with `publicKeys` in runtime.config.json, and publishes the release.
+// 2. If the release vX.Y.Z is published, the script stops.
+//    If it is a draft with no package files (the release-please draft), the tag must point to HEAD.
+//    Then the script uploads runtime.js and manifest.json.
+//    If it is a draft with package files, the files must be equal to the build.
+//    If no release exists, the script makes the tag at HEAD and a draft release with the package files.
+// 3. If RUNTIME_SIGNING_KEY is set, signs the release manifest, checks the signature with
+//    `publicKeys` in runtime.config.json, and publishes the release.
 //
 // The script needs the GitHub CLI (`gh`) with write access to the releases. With --dry-run, it reads only.
 
@@ -34,29 +37,52 @@ const releases = listReleases(repo);
 let release = releases.find((item) => item.tag_name === tag);
 let dir = DIST;
 
-if (release) {
+/** Returns the commit of the tag, or null when the tag does not exist. */
+function tagCommit() {
+  const refs = ghApi([`repos/${repo}/git/matching-refs/tags/${tag}`]).filter((ref) => ref.ref === `refs/tags/${tag}`);
+  if (refs.length === 0) return null;
+  const { type, sha } = refs[0].object;
+  return type === "tag" ? ghApi([`repos/${repo}/git/tags/${sha}`]).object.sha : sha;
+}
+
+/** Uploads the package files of the build to the draft release. */
+function uploadPackage() {
+  if (dryRun) {
+    console.log(`Dry run: upload ${FILES.runtime} and ${FILES.manifest} to ${tag}`);
+    return;
+  }
+  uploadAsset(release, join(DIST, FILES.runtime), FILES.runtime);
+  uploadAsset(release, join(DIST, FILES.manifest), FILES.manifest);
+  release = ghApi([`repos/${repo}/releases/${release.id}`]);
+}
+
+const packaged = (item) => [FILES.manifest, FILES.runtime].every((name) => item.assets.some((a) => a.name === name));
+
+if (release && !release.draft) {
+  console.log(`Release ${tag} is published. No change.`);
+  process.exit(0);
+} else if (release && packaged(release)) {
   dir = mkdtempSync(join(tmpdir(), "runtime-release-"));
   downloadAssets(repo, release, [FILES.manifest, FILES.runtime], dir);
   const differences = packageDifferences(dir, DIST);
   if (differences.length > 0) {
-    throw new Error(
-      `release ${tag} is not equal to the build of ${head} (${differences.join(", ")}). ` +
-        "Increase COMPAT_VERSION in ts/compat_version.ts for each change to the package.",
-    );
-  }
-  if (!release.draft) {
-    console.log(`Release ${tag} is published and equal to the build. No change.`);
-    process.exit(0);
+    throw new Error(`draft release ${tag} is not equal to the build of ${head} (${differences.join(", ")})`);
   }
   console.log(`Draft release ${tag} exists and is equal to the build.`);
+} else if (release) {
+  const at = tagCommit();
+  if (at !== head) throw new Error(`tag ${tag} points to ${at ?? "nothing"}, not to ${head}; run the workflow on the tag commit`);
+  if (release.assets.length > 0) throw new Error(`draft release ${tag} has only some package files; delete them first`);
+  uploadPackage();
+  console.log(`Uploaded the package files to the draft release ${tag}.`);
 } else if (dryRun) {
   console.log(`Dry run: make tag ${tag} at ${head} and a draft release with ${FILES.runtime} and ${FILES.manifest}`);
 } else {
-  const refs = ghApi([`repos/${repo}/git/matching-refs/tags/${tag}`]).filter((ref) => ref.ref === `refs/tags/${tag}`);
-  if (refs.length === 0) {
+  const at = tagCommit();
+  if (at === null) {
     ghApi(["-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/tags/${tag}`, "-f", `sha=${head}`]);
-  } else if (refs[0].object.sha !== head) {
-    throw new Error(`tag ${tag} exists at ${refs[0].object.sha}, not at ${head}; increase COMPAT_VERSION`);
+  } else if (at !== head) {
+    throw new Error(`tag ${tag} exists at ${at}, not at ${head}`);
   }
   release = ghApi([
     "-X",
@@ -71,9 +97,7 @@ if (release) {
     "-F",
     "draft=true",
   ]);
-  uploadAsset(release, join(DIST, FILES.runtime), FILES.runtime);
-  uploadAsset(release, join(DIST, FILES.manifest), FILES.manifest);
-  release.assets = [];
+  uploadPackage();
   console.log(`Made the draft release ${tag}.`);
 }
 
@@ -84,8 +108,8 @@ if (!process.env[SIGNING_KEY_ENV]) {
   );
   process.exit(0);
 }
-if (!release) {
-  console.log(`Dry run: sign and publish ${tag} after the draft release exists`);
+if (!release || !packaged(release)) {
+  console.log(`Dry run: sign and publish ${tag} after the upload`);
   process.exit(0);
 }
 signAndPublish({ repo, release, releases, dir, key: loadPrivateKey(), config, dryRun });

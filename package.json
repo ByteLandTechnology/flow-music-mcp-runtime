@@ -1,6 +1,6 @@
 {
   "name": "flow-music-mcp-runtime",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Signed browser runtime packages for flow-music-mcp",
   "type": "module",
@@ -12,8 +12,8 @@
     "verify": "node scripts/verify.mjs",
     "sign-release": "node scripts/sign-release.mjs",
     "release": "node scripts/release.mjs",
-    "check-version": "node scripts/check-version.mjs",
-    "sync-host": "node scripts/sync-host.mjs"
+    "sync-host": "node scripts/sync-host.mjs",
+    "check-changes": "node scripts/check-changes.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
