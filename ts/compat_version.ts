@@ -14,4 +14,4 @@ export const COMPAT_VERSION = "1.0.0"; // x-release-please-version
  * Interface version `MAJOR.MINOR` of `window.__flowMusicMcp` that this runtime implements.
  * Increase MINOR when a method is added. Increase MAJOR when a method or its arguments or results change.
  */
-export const COMPAT_API = "1.0";
+export const COMPAT_API = "1.1";
