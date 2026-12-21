@@ -28,6 +28,14 @@ These rules apply to all persons and agents that change this repository.
 - Increase the minor part of `COMPAT_API` when you add a method to `window.__flowMusicMcp`. Increase the major part when a method, its arguments, or its results change. A package with a different major part does not load in a `flow-music-mcp` binary.
 - To withdraw a bad package, release a higher version with the previous code. Do not delete a published release.
 
+## Interface
+
+- `flow-music-mcp` 1.7.0 and later call `checkAuth`, `musicJobStep`, `musicQuery`, `musicDoctor`, and the binary transfer methods. `flow-music-mcp` 1.6.0 calls `api`, `readStream`, `upload`, `probeRoutes`, and `uuidV5`. Keep all these methods while a supported host calls them.
+- Each result of `musicJobStep`, `musicQuery`, and `musicDoctor` has `schema: 1` (`SCHEMA` in `ts/music_protocol.ts`). Add new result fields, but do not rename or remove a field. Such a change needs a new `SCHEMA` and a host release.
+- The host gives the job state of `musicJobStep` back without reading it. A new runtime must continue a job from the state of the previous runtime (`v: 1`), or fail with `bad_state` and `sent: false`.
+- Set `submits_next: true` on each step result whose next step can start work on the site. Set `sent: false` on an error only when the request did not reach the site. The host never repeats a submit step after an error with `sent` not `false`, because the site can charge credits two times.
+- Keep each API route in `API_ROUTES` in `ts/contract.ts`. Write other strings that start with `/` as template literals or without the `/`, because the route check of the host reads quoted strings that start with `/`.
+
 ## Signing and release
 
 - Do not put a private key in this repository, in a workflow log, or in a release. `.gitignore` excludes `*.pem` and `*.key`.
