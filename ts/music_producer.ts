@@ -63,7 +63,7 @@ export async function submitTool(call: ToolCall, model: string, conversation: st
     client_context: clientContext(model, call.lyrics_map ?? {}),
   };
   if (conversation) body.conversation_id = conversation;
-  call.job_id = jobIdOf(await post("/producer/tool-call", body), "Producer tool call");
+  call.job_id = jobIdOf(await post("/mono/tool-call", body), "Producer tool call");
   call.last_id = "0";
 }
 
@@ -144,8 +144,9 @@ export async function sendChat(conversation: string, message: string, model: str
     parts: [{ part_kind: "user-prompt", content: message }],
     client_context: clientContext(model),
     mode: "standard",
+    client_send_id: crypto.randomUUID(),
   };
-  return jobIdOf(await post("/conversation", body), "Chat message");
+  return jobIdOf(await post("/mono/conversation", body), "Chat message");
 }
 
 /** Reply of the Producer that the chat stream collects. */
